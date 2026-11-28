@@ -30,18 +30,21 @@ COLLAR_D, COLLAR_ABOVE = 7.0, 2.5       # smooth collar: pokes through a snug li
 SHAFT_D, SHAFT_TOP = 6.0, 20.0
 CAP_D, CAP_H, CAP_GAP = 15.0, 16.0, 1.5  # gap above the collar = room to turn and press
 ENC_BODY = (12.0, 12.0, 6.5)             # metal encoder body under the lid
-PCB = (19.0, 30.0, 1.6)                  # KY-040 board (x, y, thickness)
-PCB_SHAFT_FROM_FRONT = 13.0              # shaft centre to the board's front edge
-HOLES = [(-5.5, -10.0), (5.5, -10.0)]   # KY-040 mounting holes relative to the shaft (PLACEHOLDER until measured)
-PILLAR_D, SCREW_D, SCREW_HEAD_D = 5.5, 2.5, 4.6   # pillar under the lid, M2.5 screw
-PINS = ["GND", "+", "SW", "DT", "CLK"]   # KY-040 header order (left to right seen from the pins)
+# HW-040 / KY-040 board, in its own coordinates: u = left->right (pins exit the right edge),
+# v = bottom->top, origin at the bottom-left corner. Rough measurements from the user's board.
+BOARD_W, BOARD_H, BOARD_T = 26.0, 20.0, 1.6
+SHAFT_UV = (12.0, 11.5)                  # shaft centre
+HOLES_UV = [(5.0, 2.8), (19.0, 2.8)]     # both mounting holes along the bottom edge, 14 mm apart
+PIN_V = {"CLK": 16.6, "DT": 14.06, "SW": 11.52, "+": 8.98, "GND": 6.44}
+PILLAR_D, SCREW_D, SCREW_HEAD_D = 6.0, 3.0, 5.5    # pillar under the lid, M3 screw
+SUPPORT_D, PAD_T = 8.0, 0.8              # floor pillar under each shaft, foam pad on top
 PITCH = 2.54
 DUPONT_L = 14.0
 ZERO = (18.0, 23.5, 1.0)                 # RP2040-Zero board (x, y, thickness)
 
 COLORS = {
     "case": "#3b4150", "lid": "#4a5163", "rib": "#4a5163", "foot": "#1c1c1c",
-    "post": "#4a5163", "cap": "#e7e3da", "cap_mark": "#c2410c", "screw": "#b8bcc4",
+    "post": "#4a5163", "cap": "#e7e3da", "cap_mark": "#c2410c", "screw": "#b8bcc4", "pad": "#2b2b2b",
     "metal": "#9aa0aa", "shaft": "#cfd3d9", "pcb_ky": "#1f2a44", "pcb_zero": "#1d4ed8",
     "chip": "#111111", "usb": "#c0c4cc", "pin": "#d4af37", "dupont": "#151515",
     "CLK": "#2563eb", "DT": "#16a34a", "SW": "#ea580c", "+": "#dc2626", "GND": "#7c4a1e",
@@ -125,24 +128,39 @@ def build():
             (1.4, 4, 0.4))
         body_z = -LID_T - ENC_BODY[2] / 2
         box(f"knob {n} encoder body", g_enc, "metal", (kx, ky, body_z), ENC_BODY)
-        pcb_z = -LID_T - ENC_BODY[2] - PCB[2] / 2
-        pcb_y0 = ky - PCB_SHAFT_FROM_FRONT          # front edge of the KY-040 board
-        pcb_y1 = pcb_y0 + PCB[1]
-        box(f"knob {n} KY-040 board", g_enc, "pcb_ky", (kx, (pcb_y0 + pcb_y1) / 2, pcb_z), PCB)
+        pcb_z = -LID_T - ENC_BODY[2] - BOARD_T / 2
+        pcb_bottom = pcb_z - BOARD_T / 2
+
+        # board lies with its pins pointing to the back of the box (+y)
+        def at(u, v):
+            return kx - (v - SHAFT_UV[1]), ky + (u - SHAFT_UV[0])
+        cx, cy = at(BOARD_W / 2, BOARD_H / 2)
+        box(f"knob {n} KY-040 board", g_enc, "pcb_ky", (cx, cy, pcb_z), (BOARD_H, BOARD_W, BOARD_T))
+        hx0, hy0 = at(24.25, 11.5)
+        box(f"knob {n} pin header", g_enc, "dupont", (hx0, hy0, pcb_z + BOARD_T / 2 + 1.25), (13, 2.5, 2.5))
+
+        # two pillars hang from the lid; M3 screws come up through the board's holes into them
         pillar_h = ENC_BODY[2]                       # board sits right under the encoder body
-        pcb_bottom = pcb_z - PCB[2] / 2
-        for h, (dx, dy) in enumerate(HOLES):
-            hx_, hy_ = kx + dx, ky + dy
+        for h, (u, v) in enumerate(HOLES_UV):
+            hx_, hy_ = at(u, v)
             cyl(f"knob {n} pillar {h + 1}", "pillar", "post", (hx_, hy_, -LID_T - pillar_h / 2), PILLAR_D / 2, pillar_h)
             cyl(f"knob {n} screw {h + 1}", "screw", "screw", (hx_, hy_, pcb_bottom + 3), SCREW_D / 2, 6, sides=16)
             cyl(f"knob {n} screw head {h + 1}", "screw", "screw", (hx_, hy_, pcb_bottom - 0.9), SCREW_HEAD_D / 2, 1.8)
-        # right-angle header pins out the back edge, Dupont plugs on them, wires to the board
-        for k, pin in enumerate(PINS):
-            px = kx + (k - 2) * PITCH
-            box(f"knob {n} pin {pin}", g_enc, "pin", (px, pcb_y1 + 3, pcb_z), (0.64, 6, 0.64))
-            plug_y0 = pcb_y1 + 2.5
-            box(f"knob {n} plug {pin}", "wire", "dupont", (px, plug_y0 + DUPONT_L / 2, pcb_z), (2.4, DUPONT_L, 2.4))
-            start = (px, plug_y0 + DUPONT_L, pcb_z)
+
+        # floor pillar right under the shaft takes the press; foam pad closes the gap
+        sup_top = pcb_bottom - PAD_T
+        cyl(f"knob {n} floor support", "support", "post", (kx, ky, (z_floor_top + sup_top) / 2),
+            SUPPORT_D / 2, sup_top - z_floor_top)
+        cyl(f"knob {n} foam pad", "support", "pad", (kx, ky, sup_top + PAD_T / 2), SUPPORT_D / 2, PAD_T)
+
+        # right-angle header pins out the board's right edge (= back of the box), Dupont plugs, wires
+        for pin, v in PIN_V.items():
+            px, py = at(28.5, v)
+            box(f"knob {n} pin {pin}", g_enc, "pin", (px, py, pcb_z + 1.25), (0.64, 9, 0.64))
+            _, plug_y0 = at(31.0, v)
+            box(f"knob {n} plug {pin}", "wire", "dupont", (px, plug_y0 + DUPONT_L / 2, pcb_z + 1.25), (2.4, DUPONT_L, 2.4))
+            pcb_y_end = plug_y0 + DUPONT_L
+            start = (px, pcb_y_end, pcb_z + 1.25)
             if pin in ("CLK", "DT", "SW"):
                 end = gp_pads[3 * e + {"CLK": 0, "DT": 1, "SW": 2}[pin]]
             else:
