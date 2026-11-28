@@ -1,5 +1,8 @@
 """Concept model of the knob box: how the parts stack up inside the case.
 
+Each KY-040 is screwed from below into two pillars that hang from the lid; its smooth
+collar pokes up through a snug hole in the lid to keep the shaft centred.
+
 All sizes are typical published dimensions for a KY-040 module and a Waveshare
 RP2040-Zero, NOT measured parts. This is for seeing the layout, not for printing.
 
@@ -18,18 +21,19 @@ KNOB_X = [-30.0, 0.0, 30.0]      # knob centres along the box
 KNOB_Y = -12.0                    # knobs sit toward the front; cables go to the back
 BOX_W, BOX_D = 100.0, 64.0        # outside footprint
 WALL = 2.0
-LID_T = 2.0                       # thin around the encoder collars so the nut has thread left
+LID_T = 2.0
 BOX_H = 34.0                      # outside height, base to lid top
 FLOOR_T = 2.0
 
 # --- typical part sizes ---------------------------------------------------------------
-COLLAR_D, COLLAR_ABOVE = 7.0, 5.0       # threaded bushing (M7), length above the lid
+COLLAR_D, COLLAR_ABOVE = 7.0, 2.5       # smooth collar: pokes through a snug lid hole, only for centring
 SHAFT_D, SHAFT_TOP = 6.0, 20.0
-NUT_D, NUT_H = 11.0, 2.0
-CAP_D, CAP_H, CAP_GAP = 15.0, 16.5, 2.0  # gap between nut and cap = room to turn and press
+CAP_D, CAP_H, CAP_GAP = 15.0, 16.0, 1.5  # gap above the collar = room to turn and press
 ENC_BODY = (12.0, 12.0, 6.5)             # metal encoder body under the lid
-PCB = (19.0, 26.0, 1.6)                  # KY-040 board (x, y, thickness)
-PCB_SHAFT_FROM_FRONT = 9.5               # shaft centre to the board's front edge
+PCB = (19.0, 30.0, 1.6)                  # KY-040 board (x, y, thickness)
+PCB_SHAFT_FROM_FRONT = 13.0              # shaft centre to the board's front edge
+HOLES = [(-5.5, -10.0), (5.5, -10.0)]   # KY-040 mounting holes relative to the shaft (PLACEHOLDER until measured)
+PILLAR_D, SCREW_D, SCREW_HEAD_D = 5.5, 2.5, 4.6   # pillar under the lid, M2.5 screw
 PINS = ["GND", "+", "SW", "DT", "CLK"]   # KY-040 header order (left to right seen from the pins)
 PITCH = 2.54
 DUPONT_L = 14.0
@@ -37,7 +41,7 @@ ZERO = (18.0, 23.5, 1.0)                 # RP2040-Zero board (x, y, thickness)
 
 COLORS = {
     "case": "#3b4150", "lid": "#4a5163", "rib": "#4a5163", "foot": "#1c1c1c",
-    "post": "#4a5163", "cap": "#e7e3da", "cap_mark": "#c2410c", "nut": "#b8bcc4",
+    "post": "#4a5163", "cap": "#e7e3da", "cap_mark": "#c2410c", "screw": "#b8bcc4",
     "metal": "#9aa0aa", "shaft": "#cfd3d9", "pcb_ky": "#1f2a44", "pcb_zero": "#1d4ed8",
     "chip": "#111111", "usb": "#c0c4cc", "pin": "#d4af37", "dupont": "#151515",
     "CLK": "#2563eb", "DT": "#16a34a", "SW": "#ea580c", "+": "#dc2626", "GND": "#7c4a1e",
@@ -106,17 +110,16 @@ def build():
     gnd_pad = (zx - ZERO[0] / 2 + 1.2, zy + ZERO[1] / 2 - 3 - PITCH, pad_z)
     v33_pad = (zx - ZERO[0] / 2 + 1.2, zy + ZERO[1] / 2 - 3 - 2 * PITCH, pad_z)
 
-    # --- encoders: hang from the lid, held by the nut on top -------------------------
+    # --- encoders: board screwed up into two pillars that hang from the lid -----------
     for e, kx in enumerate(KNOB_X):
         n = e + 1
         ky = KNOB_Y
-        g_enc, g_cap, g_nut = "encoder", "cap", "nut"
+        g_enc, g_cap = "encoder", "cap"
         cyl(f"knob {n} collar", g_enc, "metal", (kx, ky, (-LID_T + COLLAR_ABOVE) / 2 - 0.0),
             COLLAR_D / 2, COLLAR_ABOVE + LID_T)
         cyl(f"knob {n} shaft", g_enc, "shaft", (kx, ky, (COLLAR_ABOVE + SHAFT_TOP) / 2), SHAFT_D / 2,
             SHAFT_TOP - COLLAR_ABOVE)
-        cyl(f"knob {n} nut", g_nut, "nut", (kx, ky, NUT_H / 2), NUT_D / 2, NUT_H, sides=6)
-        cap_z0 = NUT_H + CAP_GAP
+        cap_z0 = COLLAR_ABOVE + CAP_GAP
         cyl(f"knob {n} cap", g_cap, "cap", (kx, ky, cap_z0 + CAP_H / 2), CAP_D / 2, CAP_H, sides=48)
         box(f"knob {n} cap pointer", g_cap, "cap_mark", (kx, ky - CAP_D / 2 + 2.2, cap_z0 + CAP_H + 0.2),
             (1.4, 4, 0.4))
@@ -126,6 +129,13 @@ def build():
         pcb_y0 = ky - PCB_SHAFT_FROM_FRONT          # front edge of the KY-040 board
         pcb_y1 = pcb_y0 + PCB[1]
         box(f"knob {n} KY-040 board", g_enc, "pcb_ky", (kx, (pcb_y0 + pcb_y1) / 2, pcb_z), PCB)
+        pillar_h = ENC_BODY[2]                       # board sits right under the encoder body
+        pcb_bottom = pcb_z - PCB[2] / 2
+        for h, (dx, dy) in enumerate(HOLES):
+            hx_, hy_ = kx + dx, ky + dy
+            cyl(f"knob {n} pillar {h + 1}", "pillar", "post", (hx_, hy_, -LID_T - pillar_h / 2), PILLAR_D / 2, pillar_h)
+            cyl(f"knob {n} screw {h + 1}", "screw", "screw", (hx_, hy_, pcb_bottom + 3), SCREW_D / 2, 6, sides=16)
+            cyl(f"knob {n} screw head {h + 1}", "screw", "screw", (hx_, hy_, pcb_bottom - 0.9), SCREW_HEAD_D / 2, 1.8)
         # right-angle header pins out the back edge, Dupont plugs on them, wires to the board
         for k, pin in enumerate(PINS):
             px = kx + (k - 2) * PITCH
